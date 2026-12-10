@@ -49,6 +49,9 @@ jujumate
 
 On first launch JujuMate connects to your current Juju controller and auto-selects your current model.
 
+For external authentication, JujuMate uses the macaroons cached by the Juju CLI.
+If the session has expired, run `juju login -c <controller>` and refresh JujuMate.
+
 ---
 
 ## Install from source
