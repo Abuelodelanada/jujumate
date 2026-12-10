@@ -16,6 +16,7 @@ from jujumate.client.watcher import (
     RelationsUpdated,
     SaasUpdated,
     UnitsUpdated,
+    _controller_error,
 )
 from jujumate.models.entities import (
     AppInfo,
@@ -121,6 +122,69 @@ async def test_poll_once_posts_connection_failed_when_all_controllers_fail(mock_
     # THEN a ConnectionFailed message is posted
     calls = [type(c.args[0]) for c in mock_target.post_message.call_args_list]
     assert ConnectionFailed in calls
+    controllers = next(
+        c.args[0].controllers
+        for c in mock_target.post_message.call_args_list
+        if isinstance(c.args[0], ControllersUpdated)
+    )
+    assert {c.name: c.error for c in controllers} == {
+        "prod": "refused",
+        "staging": "refused",
+    }
+
+
+@pytest.mark.asyncio
+async def test_poll_once_keeps_failed_controller_alongside_success(mock_target):
+    working = make_mock_client()
+    failing = AsyncMock()
+    failing.__aenter__ = AsyncMock(side_effect=TimeoutError())
+    with _multi_clients_patch(working, failing):
+        await JujuPoller(controller_names=["prod", "staging"], target=mock_target).poll_once()
+
+    controllers = next(
+        c.args[0].controllers
+        for c in mock_target.post_message.call_args_list
+        if isinstance(c.args[0], ControllersUpdated)
+    )
+    assert {c.name: c.error for c in controllers} == {
+        "prod": "",
+        "staging": "Connection timed out",
+    }
+
+
+@pytest.mark.asyncio
+async def test_poll_once_keeps_configured_controller_without_summary(mock_target):
+    client = make_mock_client()
+    client.get_controllers.return_value = []
+    with patch("jujumate.client.watcher.JujuClient", return_value=client):
+        await JujuPoller(controller_names=["prod"], target=mock_target).poll_once()
+
+    controllers = next(
+        c.args[0].controllers
+        for c in mock_target.post_message.call_args_list
+        if isinstance(c.args[0], ControllersUpdated)
+    )
+    assert [c.name for c in controllers] == ["prod"]
+
+
+def test_controller_error_unwraps_timeout():
+    try:
+        try:
+            raise TimeoutError()
+        except TimeoutError as exc:
+            raise RuntimeError("Failed to connect to controller:") from exc
+    except RuntimeError as exc:
+        assert _controller_error(exc) == "Connection timed out"
+
+
+def test_controller_error_reports_primary_error_when_cleanup_fails():
+    try:
+        try:
+            raise KeyError("server-version")
+        except KeyError:
+            raise Exception("No facade Pinger in facades {}")  # noqa: B904
+    except Exception as exc:
+        assert _controller_error(exc) == "Controller response missing server-version"
 
 
 @pytest.mark.asyncio

@@ -3,6 +3,7 @@
 from pathlib import Path
 from typing import Any
 
+from rich.markup import escape
 from textual.app import ComposeResult
 from textual.message import Message
 from textual.reactive import reactive
@@ -159,13 +160,16 @@ class NavigatorView(Widget):
             return
         lines = [
             f"  [{palette.ACCENT}]{ctrl.name}[/]",
+            _detail_row("State", "Failed" if ctrl.error else "Connected"),
             _detail_row("Cloud", ctrl.cloud),
             _detail_row("Region", ctrl.region or "—"),
             _detail_row("Juju", ctrl.juju_version or "—"),
             _detail_row("Models", str(ctrl.model_count)),
         ]
+        if ctrl.error:
+            lines.append(_detail_row("Reason", escape(ctrl.error)))
         panel.update("\n".join(lines))
-        panel.border_title = f"[{palette.SUCCESS}]Controller[/]"
+        panel.border_title = f"[{palette.WARNING if ctrl.error else palette.SUCCESS}]Controller[/]"
 
     def _refresh_model_detail(self) -> None:
         panel = self.query_one("#nav-model-detail", Static)

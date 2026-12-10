@@ -16,6 +16,7 @@ class ControllerInfo:
     region: str
     juju_version: str
     model_count: int = 0
+    error: str = ""
 
 
 @dataclass
