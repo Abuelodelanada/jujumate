@@ -10,6 +10,7 @@ from jujumate.widgets.resource_table import Column
 
 _COLUMNS = [
     Column("Controller", "name"),
+    Column("State", "state", width=12),
     Column("Models", "models", width=8),
 ]
 
@@ -27,7 +28,14 @@ class ControllersView(Widget):
         yield NavigableTable(columns=_COLUMNS, id="controllers-table")
 
     def update(self, controllers: list[ControllerInfo]) -> None:
-        rows = [(c.name, str(c.model_count)) for c in controllers]
+        rows = [
+            (
+                c.name,
+                "Failed" if c.error else "Connected",
+                str(c.model_count) if not c.error else "—",
+            )
+            for c in controllers
+        ]
         keys = [c.name for c in controllers]
         self.query_one(NavigableTable).update_rows(rows, keys=keys)
 

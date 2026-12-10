@@ -115,6 +115,22 @@ async def test_controller_detail_panel_shows_controller_info_after_selection(pil
     assert palette.SUCCESS in panel.border_title
 
 
+@pytest.mark.asyncio
+async def test_failed_controller_shows_reason_after_selection(pilot):
+    nav = pilot.app.screen.query_one("#navigator-view", NavigatorView)
+    nav.update_controllers(
+        [ControllerInfo("prod", "", "", "", error="Controller response missing server-version")]
+    )
+    table = nav.query_one("#controllers-view", ControllersView).query_one(NavigableTable)
+    assert table._rows[0][1] == "Failed"
+
+    nav.on_controllers_view_controller_selected(ControllersView.ControllerSelected(name="prod"))
+    await pilot.pause()
+    panel = nav.query_one("#nav-controller-detail", Static)
+    assert palette.WARNING in panel.border_title
+    assert "Controller response missing server-version" in str(panel.render())
+
+
 # ─────────────────────────────────────────────────────────────────────────────
 # Detail strip — model panel
 # ─────────────────────────────────────────────────────────────────────────────

@@ -25,6 +25,17 @@ from jujumate.models.entities import (
 logger = logging.getLogger(__name__)
 
 
+def _controller_error(exc: Exception) -> str:
+    if isinstance(exc, TimeoutError):
+        return "Connection timed out"
+    if exc.__cause__ is not None and isinstance(exc.__cause__, Exception):
+        if not str(exc).strip().rstrip(":") or str(exc).endswith("controller:"):
+            return _controller_error(exc.__cause__)
+    if str(exc).startswith("No facade Pinger in facades") and isinstance(exc.__context__, KeyError):
+        return f"Controller response missing {exc.__context__.args[0]}"
+    return str(exc).strip() or type(exc).__name__
+
+
 # ── Textual messages ──────────────────────────────────────────────────────────
 
 
@@ -232,17 +243,23 @@ class JujuPoller:
             return
 
         snapshot = PollSnapshot()
+        snapshot.controllers = {
+            name: ControllerInfo(name=name, cloud="", region="", juju_version="")
+            for name in self._controller_names
+        }
 
         async def _poll_safe(name: str) -> None:
             try:
                 await _poll_controller(name, snapshot)
-            except Exception:
+            except Exception as exc:
                 logger.exception("Failed to poll controller '%s'", name)
+                snapshot.controllers[name].error = _controller_error(exc)
                 snapshot.failed += 1
 
         await asyncio.gather(*(_poll_safe(name) for name in self._controller_names))
 
         if snapshot.failed == len(self._controller_names):
+            _post_snapshot_messages(self._target, snapshot)
             self._target.post_message(ConnectionFailed(error="All controllers failed to connect"))
             return
 

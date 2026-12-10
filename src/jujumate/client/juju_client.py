@@ -15,6 +15,7 @@ from juju.client import client as juju_client
 from juju.controller import Controller
 from juju.errors import JujuError
 
+from jujumate.client.controller import JujuController
 from jujumate.models.entities import (
     AppConfigEntry,
     AppInfo,
@@ -727,7 +728,7 @@ class JujuClient:
         controller: Controller | None = None,
     ) -> None:
         self._controller_name = controller_name
-        self._controller = controller if controller is not None else Controller()
+        self._controller = controller if controller is not None else JujuController()
 
     async def _get_model_uuid(self, model_name: str) -> str:
         """Return the UUID for *model_name*, using the class-level cache if available."""
@@ -742,7 +743,9 @@ class JujuClient:
     async def connect(self) -> None:
         logger.debug("Connecting to controller: %s", self._controller_name or "current")
         try:
-            if self._controller_name:
+            if isinstance(self._controller, JujuController):
+                await self._controller.connect_from_cli(self._controller_name)
+            elif self._controller_name:
                 await self._controller.connect(self._controller_name)
             else:
                 await self._controller.connect_current()
